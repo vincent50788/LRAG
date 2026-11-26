@@ -4,10 +4,19 @@ Use the same model for the questions and the chunks. If you change the model, ru
 """
 from functools import cached_property
 
+import torch
 from chromadb import EmbeddingFunction
 from sentence_transformers import SentenceTransformer
 
 from .config import EMBED_MODEL
+
+
+def model_kwargs():
+    """The models are saved as bfloat16. On many CPUs (for example, in Docker) bfloat16 is very slow: we measured 10x.
+    Thus without a GPU, load as float32. It needs twice the memory. With a GPU (CUDA or Apple MPS), keep the default."""
+    if torch.cuda.is_available() or torch.backends.mps.is_available():
+        return {}
+    return {"dtype": torch.float32}
 
 
 class Qwen3EF(EmbeddingFunction):
@@ -22,9 +31,9 @@ class Qwen3EF(EmbeddingFunction):
     @cached_property
     def model(self):  # Loads the model (~1.1 GB) only at its first use.
         try:  # Read the local cache first, with no network access. This saves the update check (~7 s) on each run.
-            return SentenceTransformer(self.model_name, local_files_only=True)
+            return SentenceTransformer(self.model_name, local_files_only=True, model_kwargs=model_kwargs())
         except OSError:  # No local copy. Download the model from Hugging Face to ~/.cache/huggingface/.
-            return SentenceTransformer(self.model_name)
+            return SentenceTransformer(self.model_name, model_kwargs=model_kwargs())
 
     def __call__(self, input):  # Chroma calls this in add() for chunks. No prefix.
         return self.model.encode(list(input)).tolist()

@@ -29,9 +29,76 @@ The 14 handbook documents in `data/` (127 chunks) are for a fictional company, S
 | `rag.py search "question"`    | Shows the top 3 chunks and their scores. Does not call the LLM.                                                               | No             |
 | `rag.py ask "question"`       | Full RAG: search, rerank, build the prompt, and stream the answer from Gemini.                                                | Yes            |
 | `rag.py eval [file.json]`     | Measures hit@1 and hit@3, with and without rerank. The default file is `eval/questions.json`.                                 | No             |
+| `rag.py serve`                | Starts the API server. See "API server" below.                                                                                | Only for `/ask` |
 | `rag.py ocr [file-or-folder]` | Reads scanned PDFs and images (default folder: `scans/`) with Tesseract and writes `data/<name>.md`. Run `index` after it.    | No             |
 
 Any other input prints the help text.
+
+## API server
+
+The command line loads the models again on each run. The API server (`lrag/server.py`, FastAPI) is a long-running process: it loads the models once and keeps them in memory. If there is no index, it builds one before it accepts requests.
+
+```bash
+export GEMINI_API_KEY=...
+.venv/bin/python rag.py serve            # http://127.0.0.1:8000. Interactive API docs: http://127.0.0.1:8000/docs
+```
+
+`rag.py serve` runs in the foreground. To run the server as a daemon that starts again after a crash, use Docker (next section).
+
+| Endpoint       | Body                           | Result                                                                                  |
+| -------------- | ------------------------------ | --------------------------------------------------------------------------------------- |
+| `GET /`        | (none)                         | Redirects to `/docs`, the interactive API docs. It needs no API key.                    |
+| `GET /health`  | (none)                         | `{"status": "ok", "chunks": 133}`. It needs no API key.                                 |
+| `POST /search` | `{"question": "...", "k": 3}`  | `{"results": [{"score", "source", "text"}]}`. `k` is optional (1 to 20).                |
+| `POST /ask`    | `{"question": "..."}`          | `{"answer", "model", "sources"}`                                                        |
+| `POST /ask`    | `{"question": "...", "stream": true}` | Server-sent events: `sources`, then `token` events, then `done` or `error`.      |
+| `POST /index`  | (none)                         | Rebuilds the index from `data/*.md`: `{"chunks": 133}`                                  |
+
+```bash
+curl -s http://127.0.0.1:8000/ask -H 'content-type: application/json' \
+  -d '{"question": "What do I do if I forget to clock in?"}'
+```
+
+Status codes: 401 wrong API key, 409 no documents to index (the old index stays), 422 bad input, 502 all Gemini models failed, 503 no index or no `GEMINI_API_KEY`. With `stream`, a Gemini failure comes as an `error` event, because the status is already 200.
+
+- **Access:** by default, only the same computer can connect, and there is no password. Before you let other computers connect (`LRAG_HOST=0.0.0.0`), set `LRAG_API_KEY`. Clients then send the header `X-API-Key`. The server does not use HTTPS. On a network that you do not trust, put a reverse proxy with HTTPS in front of it.
+- **One process:** searches and index rebuilds run one at a time, and a search waits while the index is rebuilt. Do not start more than one worker.
+- **Reindex:** while the server runs, use `POST /index`. Do not run `rag.py index` from a second process on the same index.
+
+## Docker
+
+The image runs on the CPU. It contains the code, `data/`, and Tesseract, but not the models.
+
+```bash
+cp .env.example .env                     # Then put your GEMINI_API_KEY in .env.
+docker compose up -d --build             # Start in the background.
+docker compose logs -f                   # The first start downloads the models (about 2.5 GB).
+curl -s http://127.0.0.1:8000/health     # Answers when the server is ready.
+docker compose down                      # Stop. The models and the index stay in Docker volumes.
+```
+
+- **Daemon:** `restart: unless-stopped` starts the server again after a crash, and when Docker starts again. For this after a restart of the computer, Docker must start at boot.
+- **Documents:** compose mounts `./data` into the container. Edit the files, then call `POST /index`. A restart alone does not rebuild the index. The same applies after a change of `EMBED_MODEL`.
+- **Memory:** give Docker at least 10 GB. We measured up to 8.4 GB with both models loaded. `RERANK=0` does not load the reranker, so it needs less.
+- **Speed:** Docker on a Mac cannot use the Apple GPU, so it is much slower than `rag.py serve`. On our test Mac (10 CPUs, busy, in Low Power Mode), a full index took 36 s to more than 100 s, and a search with rerank took 14 s to 34 s. On the Mac itself, they take about 7 s and 2 s. The times change a lot with the load of the computer. `RERANK=0` makes search much faster, but less accurate. On a CPU, the code loads the models as `float32`, because `bfloat16` was about 10 times slower.
+- **Very slow or stuck:** if the processor stays busy but indexing or search takes many minutes, set `OMP_NUM_THREADS` in `.env` to less than the number of CPUs that Docker has (for example, 8 of 10). In one test with the default (10 threads) on a busy computer, indexing did not finish in 30 minutes. With 8 threads, the same image took 84 s. Other runs with 10 threads were normal, so we do not know if the thread count was the only cause.
+- **OCR and eval:** `docker compose exec lrag python rag.py eval`. `ocr` writes to `data/`, which is your folder. On Linux, the container user (UID 1000) needs write access to it.
+
+To run on a computer with no network access, build an image that contains the models, then move it:
+
+```bash
+docker build --build-arg PRELOAD_MODELS=1 -t lrag:offline .
+docker save lrag:offline | gzip > lrag-offline.tar.gz     # On the other computer: docker load < lrag-offline.tar.gz
+docker run -d --name lrag --restart unless-stopped -p 127.0.0.1:8000:8000 -e GEMINI_API_KEY lrag:offline
+```
+
+`search` works offline. `ask` needs the Gemini API. To build for another CPU type, add `--platform linux/amd64` or `--platform linux/arm64`. Build arguments: `OCR_PACKAGES` (more Tesseract languages), `TORCH_INDEX` and `TORCH_VERSION` (the torch package; the default is the CPU build).
+
+## Tests
+
+```bash
+.venv/bin/python -m unittest discover tests   # The API and the model fallback. No models, no network.
+```
 
 ## Configuration
 
@@ -39,13 +106,16 @@ All settings are in `lrag/config.py`. These can be changed with environment vari
 
 | Variable         | Default                     | Meaning                                                                                 |
 | ---------------- | --------------------------- | --------------------------------------------------------------------------------------- |
-| `GEMINI_API_KEY` | (none)                      | The key for the Gemini API. Only `ask` needs it.                                        |
+| `GEMINI_API_KEY` | (none)                      | The key for the Gemini API. Only `ask` (command or endpoint) needs it.                  |
 | `EMBED_MODEL`    | `Qwen/Qwen3-Embedding-0.6B` | The embedding model. If you change it, run `index` again.                               |
 | `RERANK_MODEL`   | `Qwen/Qwen3-Reranker-0.6B`  | The reranker model.                                                                     |
 | `RERANK`         | `1`                         | `RERANK=0` turns off rerank. Search then uses only the vector order.                    |
 | `CHAT_MODEL`     | `gemini-flash-latest`       | The Gemini model for the answer. If it fails, the code tries `gemini-flash-lite-latest`. |
 | `OCR_LANG`       | `eng`                       | The Tesseract language. Join several with `+`, for example `eng+chi_tra`.               |
 | `OCR_DPI`        | `300`                       | The resolution to draw a scanned PDF page before OCR.                                   |
+| `LRAG_HOST`      | `127.0.0.1`                 | The address of the API server. The Docker image sets `0.0.0.0`.                         |
+| `LRAG_PORT`      | `8000`                      | The port of the API server. With compose, it is the port on your computer.              |
+| `LRAG_API_KEY`   | (none)                      | If set, the API needs the header `X-API-Key` (except `/health`).                        |
 
 `TOP_K` (3 chunks in the prompt) and `CANDIDATES` (20 chunks from the vector search) are constants in `lrag/config.py`, not environment variables.
 
@@ -82,7 +152,7 @@ Online (ask)     question ─embed─▶ vector ─cosine similarity─▶ top 2
 ## Project structure
 
 ```
-rag.py              Command-line entry point: index / search / ask / eval / ocr
+rag.py              Command-line entry point: index / search / ask / eval / ocr / serve
 lrag/
   config.py         Settings: paths, model names, Top-K, rerank (environment variables can override the models)
   timing.py         tick(): prints the time of each step
@@ -93,6 +163,7 @@ lrag/
   rerank.py         Step 3b: rerank the candidates with Qwen3-Reranker
   llm.py            Step 4: prompt and Gemini generation
   pipeline.py       Connects steps 1–4 into build_index() / search() / ask()
+  server.py         The API server (FastAPI): `rag.py serve`
   evaluate.py       `rag.py eval`: hit@1 and hit@3, with and without rerank
 data/               The documents to search (*.md): 14 handbook files, and the OCR output of scans/
 scans/              Inputs for OCR: the sample PDF and its script (make_sample_scan.py), and two sample images
@@ -100,7 +171,11 @@ eval/
   questions.json    54 test questions about the handbook, with the correct chunk for each one
   ocr_questions.json  11 test questions about the OCR files (10 about the travel guide, 1 about the image)
 chroma_db/          The vector index (`rag.py index` makes it, git ignores it)
-requirements.txt    google-genai, sentence-transformers, chromadb, and the optional OCR packages
+tests/              Tests for the API server and the model fallback
+Dockerfile          The container image of the API server
+compose.yaml        Runs the image as a background service, with volumes for the models and the index
+.env.example        A template for the .env file that compose reads
+requirements.txt    The Python packages, with pinned versions
 ```
 
 ### Data flow in code
@@ -231,5 +306,6 @@ The 54 handbook questions give the same results as before, with the 4 new chunks
 
 - Hybrid search (BM25 keywords and vectors): vector search often fails on proper nouns and ID numbers.
 - Word and other file types (the OCR step reads only PDFs and images), multi-turn conversation, a web UI.
+- HTTPS, user accounts, and rate limits for the API server.
 - Layout-aware OCR: Tesseract reads tables and multiple columns in the wrong order. If your scans have them, a tool such as [Docling](https://docling.ai) is the next step.
 - A local LLM for generation (for example, `ollama pull qwen3:8b`): generation also runs offline, and no data leaves the company.

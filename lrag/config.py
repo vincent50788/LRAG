@@ -21,4 +21,9 @@ CANDIDATES = 20  # With rerank: the vector search gets this many chunks. The rer
 OCR_LANG = os.getenv("OCR_LANG", "eng")  # Tesseract language. Join several with "+", for example "eng+chi_tra". Its data must be installed.
 OCR_DPI = int(os.getenv("OCR_DPI", "300"))  # The resolution to draw a scanned PDF page before OCR. A low value gives more OCR errors.
 
+# The API server (lrag/server.py).
+HOST = os.getenv("LRAG_HOST", "127.0.0.1")  # Only this computer can connect. Use 0.0.0.0 to accept other computers, and set LRAG_API_KEY.
+PORT = int(os.getenv("LRAG_PORT", "8000"))
+API_KEY = os.getenv("LRAG_API_KEY", "")  # If set, every request except /health needs the header `X-API-Key`.
+
 EVAL_FILE = ROOT / "eval" / "questions.json"  # Questions with the correct chunk. `rag.py eval` uses them.

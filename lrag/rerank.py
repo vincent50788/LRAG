@@ -17,14 +17,20 @@ import torch
 from sentence_transformers import CrossEncoder
 
 from .config import RERANK_MODEL
+from .embedding import model_kwargs
 
 
 @cache
 def _model():  # Loads the model (~1.2 GB) only at its first use.
     try:  # Read the local cache first, with no network access (see embedding.py).
-        return CrossEncoder(RERANK_MODEL, local_files_only=True)
+        return CrossEncoder(RERANK_MODEL, local_files_only=True, model_kwargs=model_kwargs())
     except OSError:  # No local copy. Download the model from Hugging Face.
-        return CrossEncoder(RERANK_MODEL)
+        return CrossEncoder(RERANK_MODEL, model_kwargs=model_kwargs())
+
+
+def warm_up():
+    """Load the reranker now, not at the first search."""
+    _model()
 
 
 def rerank(question, hits, k):

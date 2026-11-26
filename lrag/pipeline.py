@@ -15,6 +15,7 @@ def build_index():
     vector_store.build(chunks)
     tick("Store the chunks in the vector store (includes embedding)")
     print(f"Indexed {len(chunks)} chunks → {CHROMA_DIR.name}/")
+    return len(chunks)
 
 
 def search(question, k=TOP_K):
@@ -35,5 +36,9 @@ def ask(question):
     hits = search(question)
     for score, c in hits:
         print(f"[{score:.3f}] {c['text'].splitlines()[0]}")
-    context = "\n\n".join(c["text"] for _, c in hits)
-    llm.generate(question, context)
+    llm.generate(question, make_context(hits))
+
+
+def make_context(hits):
+    """Join the chunks from search() into the reference material for the prompt."""
+    return "\n\n".join(c["text"] for _, c in hits)

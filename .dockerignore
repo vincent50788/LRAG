@@ -1,0 +1,11 @@
+# Send only what the image needs. This also keeps secrets (.env) out of the image.
+*
+!lrag/
+!data/
+!eval/
+!scans/
+!rag.py
+!requirements.txt
+**/__pycache__
+**/.env*
+**/.DS_Store

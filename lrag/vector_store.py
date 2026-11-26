@@ -15,6 +15,7 @@ from functools import cache
 import chromadb
 from chromadb.api.client import SharedSystemClient
 from chromadb.config import Settings
+from chromadb.errors import NotFoundError
 
 from .config import CHROMA_DIR, COLLECTION
 from .embedding import Qwen3EF
@@ -32,6 +33,8 @@ def _ef():
 
 def build(chunks):
     """chunks: [{"source", "text"}, ...]. Rebuild the full index. First, delete the old index folder."""
+    if not chunks:  # Check this before the delete. Otherwise an empty data folder destroys a good index.
+        raise ValueError("No chunks to index. Add .md files with `##` headings to the data folder.")
     # Do not use delete_collection(). It deletes the HNSW folder only if this process loaded that collection.
     # A new `rag.py index` process does not load it. Thus each rebuild leaves one more unused folder.
     _client.cache_clear()  # Close the open clients before rmtree deletes the folder.
@@ -49,6 +52,19 @@ def build(chunks):
         documents=[c["text"] for c in chunks],
         metadatas=[{"source": c["source"]} for c in chunks],
     )
+
+
+def count():
+    """The number of chunks in the index. 0 if there is no index."""
+    try:
+        return _client().get_collection(COLLECTION, embedding_function=_ef()).count()
+    except NotFoundError:
+        return 0
+
+
+def warm_up():
+    """Load the embedding model now, not at the first search."""
+    _ef().model
 
 
 def search(q, k):

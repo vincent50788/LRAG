@@ -5,6 +5,7 @@ sentence-transformers makes the embeddings on this computer. The Gemini API gene
     python rag.py search "question"    # Search only. Shows the chunks that the search finds. Does not call the LLM.
     python rag.py ask "question"       # Full RAG: search, build the prompt, and generate the answer with Gemini.
     python rag.py eval [file.json]     # Measure retrieval with eval/questions.json (or another file): vector only, and vector + rerank.
+    python rag.py serve                # Start the API server. It keeps the models in memory. API docs: http://127.0.0.1:8000/docs
     python rag.py ocr [file-or-folder] # Read scanned PDFs and images (default folder: scans/) with Tesseract. Writes data/<name>.md.
 
 Embedding runs on this computer with Qwen3-Embedding from Hugging Face.
@@ -30,6 +31,14 @@ def main():
         pipeline.ask(rest[0])
     elif cmd == "eval":
         evaluate.run(*rest[:1])  # Optional: a different questions file.
+    elif cmd == "serve":
+        import uvicorn
+
+        from lrag.config import API_KEY, HOST, PORT
+
+        if HOST != "127.0.0.1" and not API_KEY:
+            print(f"Warning: the server listens on {HOST} without LRAG_API_KEY. Anyone who can connect can use it.")
+        uvicorn.run("lrag.server:app", host=HOST, port=PORT)
     elif cmd == "ocr":
         from lrag import ocr  # Load it here, not at the top. The OCR packages are optional for the other commands.
 

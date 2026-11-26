@@ -1,7 +1,13 @@
-google-genai
-sentence-transformers
-chromadb
+# The versions are pinned, so each environment gets the same behavior. These versions were tested.
+# google-genai 3.x uses API version v1 by default. There, the `-latest` model names give 404.
+google-genai==2.31.0
+sentence-transformers==6.1.0
+transformers==5.20.2
+chromadb==1.5.9
+# The API server (`rag.py serve`).
+fastapi==0.165.0
+uvicorn==0.54.0
 # The OCR step (optional). It also needs the Tesseract program: brew install tesseract
-pytesseract
-pypdfium2
-pillow
+pytesseract==0.3.13
+pypdfium2==5.15.2
+pillow==13.0.0
