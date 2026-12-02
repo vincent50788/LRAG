@@ -30,7 +30,6 @@ class ServerTest(unittest.TestCase):
         for p in (
             patch.object(server.vector_store, "count", return_value=1),
             patch.object(server.pipeline, "search", return_value=HITS),
-            patch.object(server, "API_KEY", ""),
             patch.dict("os.environ", {"GEMINI_API_KEY": "test"}),
         ):
             p.start()
@@ -52,17 +51,8 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.post("/search", {"question": "q"}).status_code, 503)
 
     def test_root_redirects_to_docs(self):
-        with patch.object(server, "API_KEY", "secret"):
-            r = self.client.get("/", follow_redirects=False)
+        r = self.client.get("/", follow_redirects=False)
         self.assertEqual((r.status_code, r.headers["location"]), (307, "/docs"))
-
-    def test_api_key(self):
-        with patch.object(server, "API_KEY", "secret"):
-            self.assertEqual(self.client.get("/health").status_code, 200)
-            for path in ("/search", "/ask", "/index"):
-                self.assertEqual(self.post(path, {"question": "q"}).status_code, 401, path)
-            ok = self.post("/search", {"question": "q"}, headers={"X-API-Key": "secret"})
-            self.assertEqual(ok.status_code, 200)
 
     def test_ask(self):
         with patch.object(server.llm, "stream", answer):

@@ -34,10 +34,8 @@ def main():
     elif cmd == "serve":
         import uvicorn
 
-        from lrag.config import API_KEY, HOST, PORT
+        from lrag.config import HOST, PORT
 
-        if HOST != "127.0.0.1" and not API_KEY:
-            print(f"Warning: the server listens on {HOST} without LRAG_API_KEY. Anyone who can connect can use it.")
         uvicorn.run("lrag.server:app", host=HOST, port=PORT)
     elif cmd == "ocr":
         from lrag import ocr  # Load it here, not at the top. The OCR packages are optional for the other commands.

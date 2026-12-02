@@ -1,7 +1,7 @@
 """The API server: a long-running process that keeps the models in memory and serves the RAG pipeline over HTTP.
 
-    GET  /         Redirects to /docs, the interactive API docs. Needs no key.
-    GET  /health   Is the server up? How many chunks are in the index? Needs no key.
+    GET  /         Redirects to /docs, the interactive API docs.
+    GET  /health   Is the server up? How many chunks are in the index?
     POST /search   {"question", "k"?}       The best chunks. Does not call the LLM.
     POST /ask      {"question", "stream"?}  The answer from Gemini, as one JSON object or as server-sent events.
     POST /index    Rebuild the index from data/*.md.
@@ -11,17 +11,15 @@ Run one worker process only. Each worker would load its own copy of the models, 
 """
 import json
 import os
-import secrets
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import RedirectResponse, StreamingResponse
-from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field, field_validator
 
 from . import llm, pipeline, rerank, vector_store
-from .config import API_KEY, CANDIDATES, RERANK, TOP_K
+from .config import CANDIDATES, RERANK, TOP_K
 
 # One lock for the models and the index. FastAPI runs these `def` endpoints in a thread pool.
 # Without the lock, a search can run while /index deletes the index folder.
@@ -40,11 +38,6 @@ async def lifespan(_app):
     global _chunks
     _chunks = vector_store.count() or pipeline.build_index()
     yield
-
-
-def check_key(key: str | None = Depends(APIKeyHeader(name="X-API-Key", auto_error=False))):
-    if API_KEY and not secrets.compare_digest((key or "").encode(), API_KEY.encode()):
-        raise HTTPException(401, "Missing or wrong X-API-Key header.")
 
 
 class Question(BaseModel):
@@ -92,7 +85,6 @@ class HealthResponse(BaseModel):
 
 
 app = FastAPI(title="LRAG", description="A local RAG system for an employee handbook.", lifespan=lifespan)
-api = APIRouter(dependencies=[Depends(check_key)])
 
 
 @app.get("/", include_in_schema=False)
@@ -114,7 +106,7 @@ def _search(question, k):
     return hits, [Chunk(score=s, source=c["source"], text=c["text"]) for s, c in hits]
 
 
-@api.post("/search")
+@app.post("/search")
 def search(req: SearchRequest) -> SearchResponse:
     return SearchResponse(results=_search(req.question, req.k)[1])
 
@@ -135,7 +127,7 @@ def _events(question, context, sources):
         yield _event("error", {"detail": str(e)})
 
 
-@api.post("/ask", response_model=AskResponse)
+@app.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest):
     if not (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")):  # The Gemini client reads either name.
         raise HTTPException(503, "GEMINI_API_KEY is not set on the server.")
@@ -152,7 +144,7 @@ def ask(req: AskRequest):
     return AskResponse(answer="".join(t for _, t in parts), model=parts[-1][0], sources=sources)
 
 
-@api.post("/index")
+@app.post("/index")
 def index() -> IndexResponse:
     global _chunks
     with _lock:
@@ -165,5 +157,3 @@ def index() -> IndexResponse:
             raise
         return IndexResponse(chunks=_chunks)
 
-
-app.include_router(api)
