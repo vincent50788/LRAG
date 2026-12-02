@@ -7,11 +7,10 @@ services:
     restart: unless-stopped # Docker starts the server again after a crash, or when Docker starts again.
     init: true # Passes the stop signal to the server.
     ports:
-      # Only this computer can connect. To accept other computers: LRAG_BIND=0.0.0.0, and set LRAG_API_KEY.
+      # Only this computer can connect. The API has no login. Do not set LRAG_BIND=0.0.0.0 on an untrusted network.
       - "${LRAG_BIND:-127.0.0.1}:${LRAG_PORT:-8000}:8000"
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      LRAG_API_KEY: ${LRAG_API_KEY:-}
       RERANK: ${RERANK:-1}
       CHAT_MODEL: ${CHAT_MODEL:-gemini-flash-latest}
       EMBED_MODEL: ${EMBED_MODEL:-Qwen/Qwen3-Embedding-0.6B}

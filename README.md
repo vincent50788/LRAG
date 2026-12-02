@@ -114,8 +114,8 @@ The server listens on http://127.0.0.1:8000.
 
 | Endpoint       | Body                                  | Result                                                                      |
 | -------------- | ------------------------------------- | --------------------------------------------------------------------------- |
-| `GET /`        | (none)                                | Redirects to `/docs`. Needs no API key.                                     |
-| `GET /health`  | (none)                                | `{"status": "ok", "chunks": 133}`. Needs no API key.                        |
+| `GET /`        | (none)                                | Redirects to `/docs`.                                     |
+| `GET /health`  | (none)                                | `{"status": "ok", "chunks": 133}`.                        |
 | `POST /search` | `{"question": "...", "k": 3}`         | `{"results": [{"score", "source", "text"}]}`. `k` is optional (1 to 20).    |
 | `POST /ask`    | `{"question": "..."}`                 | `{"answer", "model", "sources"}`                                            |
 | `POST /ask`    | `{"question": "...", "stream": true}` | Server-sent events: `sources`, then `token` events, then `done` or `error`. |
@@ -123,7 +123,6 @@ The server listens on http://127.0.0.1:8000.
 
 Status codes:
 
-- 401: wrong API key.
 - 409: no documents to index. The old index stays.
 - 422: bad input.
 - 502: all Gemini models failed.
@@ -131,7 +130,7 @@ Status codes:
 
 With `stream`, a Gemini failure comes as an `error` event, because the status is already 200.
 
-- **Access:** by default, only the same computer can connect, and there is no password. Before you allow other computers (`LRAG_HOST=0.0.0.0`), set `LRAG_API_KEY`. Clients then send the header `X-API-Key`. The server does not use HTTPS. On an untrusted network, put a reverse proxy with HTTPS in front of it.
+- **Access:** the API has no login and no HTTPS. By default, only the same computer can connect. Do not set `LRAG_HOST=0.0.0.0` (or `LRAG_BIND=0.0.0.0` in Docker) on an untrusted network.
 - **One process:** searches and index rebuilds run one at a time. A search waits while the index rebuilds. Do not start more than one worker.
 - **Reindex:** while the server runs, use `POST /index`. Do not run `rag.py index` from a second process on the same index.
 
@@ -158,7 +157,6 @@ Settings are in `lrag/config.py`. These environment variables change them:
 | `OCR_DPI`        | `300`                       | The resolution to draw a scanned PDF page before OCR.                                    |
 | `LRAG_HOST`      | `127.0.0.1`                 | The address of the API server. The Docker image sets `0.0.0.0`.                          |
 | `LRAG_PORT`      | `8000`                      | The port of the API server. With compose, it is the port on your computer.               |
-| `LRAG_API_KEY`   | (none)                      | If set, the API needs the header `X-API-Key` (except `/health`).                         |
 
 `TOP_K` (3 chunks in the prompt) and `CANDIDATES` (20 chunks from the vector search) are constants in `lrag/config.py`.
 
