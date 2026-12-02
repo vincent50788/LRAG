@@ -9,13 +9,17 @@ import re
 def split_document(text, source):
     """Split the text at each `##` heading. Add "document > section" to the start of each chunk.
     This prefix gives the vector the context of the chunk."""
-    title = text.splitlines()[0].lstrip("# ").strip()
+    lines = text.splitlines()
+    if not lines:  # An empty file has no title and no chunks.
+        return []
+    title = lines[0].lstrip("# ").strip()
     chunks = []
     for block in re.split(r"\n(?=## )", text)[1:]:  # Item [0] is the document title and the introduction.
         heading, _, body = block.partition("\n")
         chunks.append({"source": source, "text": f"{title} > {heading.lstrip('# ').strip()}\n{body.strip()}"})
-    # ponytail: Each section becomes one chunk. If sections are long, use fixed-length chunks with overlap.
+    # Note: Each section becomes one chunk. If sections are long, use fixed-length chunks with overlap.
     return chunks
+
 
 def load_chunks(data_dir):
     """Read all .md files in the folder and split them into chunks: [{"source", "text"}, ...]."""
