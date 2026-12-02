@@ -222,7 +222,7 @@ eval/
   ocr_questions.json  11 OCR questions (10 about the travel guide, 1 about the image)
 docs/demo.gif       The demo GIF for this README
 chroma_db/          The vector index (git ignores it)
-tests/              Tests for the API server and the model fallback
+tests/              Tests for the API server, the model fallback, and chunking
 Dockerfile          The image of the API server
 compose.yaml        Runs the image as a background service, with volumes for the models and the index
 .env.example        A template for the .env file that compose reads

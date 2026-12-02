@@ -23,7 +23,7 @@ from .config import CANDIDATES, RERANK, TOP_K
 
 # One lock for the models and the index. FastAPI runs these `def` endpoints in a thread pool.
 # Without the lock, a search can run while /index deletes the index folder.
-# ponytail: Searches run one at a time. The lock is not held while Gemini answers.
+# Note: Searches run one at a time. The lock is not held while Gemini answers.
 _lock = threading.Lock()
 _chunks = 0  # The size of the index, for /health. /health must not open Chroma: during a rebuild, that breaks the new index.
 

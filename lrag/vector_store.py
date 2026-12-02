@@ -45,7 +45,7 @@ def build(chunks):
         configuration={"hnsw": {"space": "cosine"}},  # The default is L2 distance. Use cosine similarity.
         embedding_function=_ef(),  # Chroma does not save a custom EF. Give it on each get_collection call.
     )
-    # ponytail: One add() call adds all chunks.
+    # Note: One add() call adds all chunks.
     # Above client.get_max_batch_size() (about 5000 chunks), add the chunks in batches.
     col.add(
         ids=[str(i) for i in range(len(chunks))],

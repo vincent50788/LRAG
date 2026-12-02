@@ -15,7 +15,7 @@ The code is in lrag/. Each file does one step. See lrag/__init__.py.
 import sys
 
 from lrag.timing import tick  # Import this first. It starts the timer, so the timer also measures the next import.
-from lrag import evaluate, pipeline  # noqa: E402  Loads torch, sentence-transformers, chromadb, and genai.
+from lrag import evaluate, pipeline, vector_store  # noqa: E402  Loads torch, sentence-transformers, chromadb, and genai.
 
 tick("Import packages (torch, sentence-transformers, chromadb, genai)")
 
@@ -24,6 +24,8 @@ def main():
     cmd, *rest = sys.argv[1:] or ["help"]
     if cmd == "index":
         pipeline.build_index()
+    elif cmd in ("search", "ask") and rest and vector_store.count() == 0:
+        sys.exit("There is no index. Run: python rag.py index")
     elif cmd == "search" and rest:
         for score, c in pipeline.search(rest[0]):
             print(f"[{score:.3f}] ({c['source']})\n{c['text']}\n")
