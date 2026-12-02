@@ -1,12 +1,11 @@
-# docker compose up -d --build     Start the server in the background.
+# docker compose up -d             Pull the image and start the server in the background.
 # docker compose logs -f           Follow the log.
 # docker compose down              Stop it. The volumes keep the models and the index.
 services:
   lrag:
-    build: .
-    image: lrag:latest
-    restart: unless-stopped  # Docker starts the server again after a crash, or when Docker starts again.
-    init: true  # Passes the stop signal to the server.
+    image: vincentkuo0310/lrag:latest
+    restart: unless-stopped # Docker starts the server again after a crash, or when Docker starts again.
+    init: true # Passes the stop signal to the server.
     ports:
       # Only this computer can connect. To accept other computers: LRAG_BIND=0.0.0.0, and set LRAG_API_KEY.
       - "${LRAG_BIND:-127.0.0.1}:${LRAG_PORT:-8000}:8000"
@@ -17,9 +16,8 @@ services:
       CHAT_MODEL: ${CHAT_MODEL:-gemini-flash-latest}
       EMBED_MODEL: ${EMBED_MODEL:-Qwen/Qwen3-Embedding-0.6B}
       RERANK_MODEL: ${RERANK_MODEL:-Qwen/Qwen3-Reranker-0.6B}
-      OMP_NUM_THREADS:  # CPU threads for the models. Passed only if you set it. See "Docker" in README.md.
     volumes:
-      - ./data:/app/data  # Edit the documents on your computer, then call POST /index.
+      - ./data:/app/data # Edit the documents on your computer, then call POST /index.
       - models:/models
       - index:/app/chroma_db
 
