@@ -7,7 +7,7 @@ LRAG answers questions about an employee handbook. Search runs on your computer.
 
 ![LRAG demo](docs/demo.gif)
 
-The 14 documents in `data/` (127 chunks) are for a fictional company, Starriver Tech. Three more files in `data/` (6 chunks) are OCR output from `scans/`. See [OCR input](#ocr-input).
+The 14 documents in `data/` (127 chunks) are for a fictional company, Starriver Tech. Two more files in `data/` (5 chunks) are OCR output from `scans/`. You can make them again with `rag.py ocr`.
 
 ## Quick start (Docker)
 
@@ -52,14 +52,12 @@ The interactive API docs are at http://127.0.0.1:8000/docs. For the endpoints, s
 
 ## Run natively on macOS
 
-Use this path to change the code, run the experiments, or use the command line.
+Use this path if you'd like to change some codes, run some experiments, or use the command line version of LRAG.
 
 ### Requirements
 
-- Python 3 with `venv` (tested on Python 3.14, Apple Silicon).
-- About 2.5 GB of disk space for the two models. They download on first use to `~/.cache/huggingface/hub/`.
-- A Gemini API key, only for `ask`.
-- Tesseract, only for `ocr`: `brew install tesseract`.
+- A Gemini API key, only for `ask` feature.
+- Tesseract, only for `ocr` feature: `brew install tesseract`.
 
 ### Install and run
 
@@ -70,8 +68,6 @@ export GEMINI_API_KEY=...
 .venv/bin/python rag.py ask "What do I do if I forget to clock in?"
 .venv/bin/python rag.py eval
 ```
-
-The first `index` downloads the embedding model (1.1 GB). The first `ask` downloads the reranker (1.2 GB).
 
 To read the sample scans with OCR, run these commands. Then run `index` again.
 
@@ -115,11 +111,11 @@ The server listens on http://127.0.0.1:8000.
 | Endpoint       | Body                                  | Result                                                                      |
 | -------------- | ------------------------------------- | --------------------------------------------------------------------------- |
 | `GET /`        | (none)                                | Redirects to `/docs`.                                     |
-| `GET /health`  | (none)                                | `{"status": "ok", "chunks": 133}`.                        |
+| `GET /health`  | (none)                                | `{"status": "ok", "chunks": 132}`.                        |
 | `POST /search` | `{"question": "...", "k": 3}`         | `{"results": [{"score", "source", "text"}]}`. `k` is optional (1 to 20).    |
 | `POST /ask`    | `{"question": "..."}`                 | `{"answer", "model", "sources"}`                                            |
 | `POST /ask`    | `{"question": "...", "stream": true}` | Server-sent events: `sources`, then `token` events, then `done` or `error`. |
-| `POST /index`  | (none)                                | Rebuilds the index from `data/*.md`: `{"chunks": 133}`                      |
+| `POST /index`  | (none)                                | Rebuilds the index from `data/*.md`: `{"chunks": 132}`                      |
 
 Status codes:
 
@@ -128,19 +124,9 @@ Status codes:
 - 502: all Gemini models failed.
 - 503: no index, or no `GEMINI_API_KEY`.
 
-With `stream`, a Gemini failure comes as an `error` event, because the status is already 200.
-
 - **Access:** the API has no login and no HTTPS. By default, only the same computer can connect. Do not set `LRAG_HOST=0.0.0.0` (or `LRAG_BIND=0.0.0.0` in Docker) on an untrusted network.
 - **One process:** searches and index rebuilds run one at a time. A search waits while the index rebuilds. Do not start more than one worker.
 - **Reindex:** while the server runs, use `POST /index`. Do not run `rag.py index` from a second process on the same index.
-
-## Docker notes
-
-- **Documents:** compose mounts `./data` into the container. Edit the files, then call `POST /index`. A restart does not rebuild the index.
-- **OCR and eval:** run `docker compose exec lrag python rag.py eval`. `ocr` writes to your `data/` folder. On Linux, the container user (UID 1000) needs write access to it.
-- **Memory:** give Docker at least 10 GB. We measured up to 8.4 GB with both models loaded. `RERANK=0` needs less.
-- **Speed:** Docker on a Mac cannot use the Apple GPU. A full index took 36 s to more than 100 s, and a search with rerank took 14 s to 34 s. On the Mac itself, they take about 7 s and 2 s. `RERANK=0` makes search much faster but less accurate.
-- **Very slow or stuck:** set `OMP_NUM_THREADS` in `.env` to less than the number of CPUs in Docker (for example, 8 of 10). In one test with 10 threads, indexing did not finish in 30 minutes. With 8 threads, it took 84 s. Other runs with 10 threads were normal.
 
 ## Configuration
 
@@ -187,7 +173,7 @@ Online (ask)     question ─embed─▶ vector ─cosine similarity─▶ top 2
 | Step         | Location                          | Key points                                                                                                                                                           |
 | ------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chunking     | `lrag/chunking.py` `split()`      | Splits the text at each `##` heading. A chunk that is too large dilutes its vector. A chunk that is too small loses its context.                                     |
-| Embedding    | `lrag/embedding.py` `Qwen3EF`     | Sentences with a similar meaning get similar vectors. Use the **same** model for questions and chunks. Qwen3 needs the `query` prompt for questions, not for chunks.  |
+| Embedding    | `lrag/embedding.py` `Qwen3EF`     | Sentences with a similar meaning get similar vectors. Use the **same** model for questions and chunks. Qwen3 needs the `query` prompt for questions, not for chunks. |
 | Retrieval    | `lrag/vector_store.py` `search()` | Sorts the chunks by cosine similarity and takes the top 20 candidates.                                                                                               |
 | Rerank       | `lrag/rerank.py` `rerank()`       | A cross-encoder reads the question and each candidate together, and keeps the best 3. `RERANK=0` turns it off.                                                       |
 | Augmentation | `lrag/llm.py` `SYSTEM_PROMPT`     | Gives the model three rules: use only the reference material, give the source, and say "I do not know" when the answer is missing. These rules reduce hallucination. |
@@ -216,7 +202,7 @@ lrag/
   server.py         The API server (FastAPI)
   evaluate.py       hit@1 and hit@3, with and without rerank
 data/               The documents to search (*.md): 14 handbook files and the OCR output
-scans/              OCR inputs: the sample PDF, its script (make_sample_scan.py), and two sample images
+scans/              OCR inputs: the sample PDF, its script (make_sample_scan.py), and a sample image
 eval/
   questions.json      54 handbook questions, with the correct chunk for each
   ocr_questions.json  11 OCR questions (10 about the travel guide, 1 about the image)
@@ -243,100 +229,3 @@ requirements.txt    The Python packages, with pinned versions
 ```
 
 A question is a hit@k when its `expected` chunk is in the first k results. If you rename a heading in `data/`, update `expected` too.
-
-### Vector store: Chroma
-
-`build(chunks)` stores the chunks. `search(q, k)` returns the top k as `[(similarity, chunk), ...]`. The index is in `chroma_db/`.
-
-- The code gives Chroma only text. The custom `Qwen3EF` calculates the vectors. For chunks, Chroma calls `__call__`. For questions, Chroma calls `embed_query`, which adds the `query` prefix.
-- Chroma uses an HNSW graph index. A search visits only part of the graph, so it stays fast with many chunks. The results are **approximate**. A search can miss the true first result.
-- Chroma supports persistent storage and metadata filters.
-
-### Rerank
-
-- The embedding model is a **bi-encoder**. It encodes the question and each chunk separately. The index stores the chunk vectors in advance, so search is fast. The model never sees the question and the chunk together.
-- The reranker is a **cross-encoder**. It reads the question and one chunk together and gives one score. It is more accurate, but it needs one model call for each chunk and cannot use an index.
-- The vector search gets 20 candidates fast. The reranker reads only those 20 and keeps the best 3.
-- Rerank only changes the order. If the correct chunk is not in the 20 candidates, rerank cannot find it.
-- With rerank, `search` shows P("yes") from the reranker (0–1), not the cosine similarity. Do not compare the two scores.
-
-Results of `rag.py eval` (54 questions, 127 chunks, Apple Silicon):
-
-| Method          | hit@1 | hit@3 | Time for each question |
-| --------------- | ----- | ----- | ---------------------- |
-| Vector only     | 48/54 | 52/54 | --                     |
-| Vector + rerank | 48/54 | 54/54 | +2.1 s                 |
-
-Rerank finds the correct chunk in the top 3 for all questions. It also moves some correct chunks down from position 1, so hit@1 does not change. A test set of 54 questions is small, so a difference of 1 or 2 questions can be chance. With only 2 documents (11 chunks), rerank was not useful: the 20 candidates were all the chunks, and all chunks fit in the prompt.
-
-## OCR input
-
-OCR (Optical Character Recognition) reads the text in a picture. It is not a RAG step. It runs **before** chunking and only makes text.
-
-```
-scans/*.pdf, *.png, *.webp ─Tesseract─▶ data/<name>.md ─▶ index ─▶ ask
-```
-
-- Tesseract is a program, not a Python package. It reads English by default. For another language, run `brew install tesseract-lang` and set `OCR_LANG`, for example `OCR_LANG=eng+chi_tra`.
-- `rag.py ocr [file-or-folder]` reads one file or a folder (default: `scans/`). The code copies a PDF page that has a text layer, because OCR would only add errors. It draws a page with no text layer as a picture and reads it with OCR. An image (PNG, JPG, WebP, TIFF) always goes to OCR.
-- OCR text has no headings, but the chunker needs `##` headings. The loader writes one `## Page N` for each page, and each page becomes one chunk. The page number also gives each answer a source: "Overseas Travel Guide > Page 2".
-- The output is a normal file in `data/`. Look for OCR mistakes and fix them by hand. The comment at the top records the source file and the settings. OCR is a separate command on purpose: you can check the text before it goes into the index.
-- A page is a coarse chunk. If your pages are dense, try to split each page into paragraphs and compare the `eval` results.
-
-The sample is `scans/starriver-tech-overseas-travel-guide.pdf`: 4 pages, no text layer, a small tilt, blur, and noise. `scans/make_sample_scan.py` makes it. The text in that script is the right answer for OCR. The guide gives the overseas limits that the handbook only mentions.
-
-Run the questions about the guide with `rag.py eval eval/ocr_questions.json`. The correct chunks in that file use the headings that the loader writes (`... > Page 2`), not text that OCR read. If the key were OCR text, an OCR mistake would look like a retrieval miss.
-
-`scans/` also has two images that are not part of the Starriver story. They test the image path (one `## Page 1` for each image):
-
-- `she_sells_sea_shell.jpg`: a children's poster. OCR reads the poem well but misreads the decorative title ("Ssastotin" instead of "Seashells").
-- `safety_check_word.jpg`: a logo with only the word "SIMPLE". It makes a chunk with one word. `eval/ocr_questions.json` has one question for it ("what's the word for saftey check?"). The typo is on purpose.
-
-To remove them from the index, delete their `.md` files from `data/` and run `index` again.
-
-### Results on the travel guide
-
-We measured these before we added the two images (10 questions, 131 chunks, 300 DPI). The file now has 11 questions and the index has 133 chunks. Run `rag.py eval eval/ocr_questions.json` for the current numbers.
-
-| Method          | hit@1 | hit@3 |
-| --------------- | ----- | ----- |
-| Vector only     | 8/10  | 10/10 |
-| Vector + rerank | 10/10 | 10/10 |
-
-### Experiment: make the OCR worse
-
-Lower `OCR_DPI`, run `rag.py ocr`, then `index`, then `eval eval/ocr_questions.json`. At the end, run `rag.py ocr` without `OCR_DPI` to restore the text.
-
-| OCR_DPI | Text compared with the 300 DPI text | Vector only (hit@1, hit@3) | Vector + rerank (hit@1, hit@3) |
-| ------- | ----------------------------------- | -------------------------- | ------------------------------ |
-| 300     | the reference                       | 8/10, 10/10                | 10/10, 10/10                   |
-| 100     | 99.8% the same                      | 8/10, 10/10                | 10/10, 10/10                   |
-| 72      | 97.7% the same                      | 9/10, 10/10                | 10/10, 10/10                   |
-| 50      | 47.1% the same                      | 7/10, 10/10                | 8/10, 10/10                    |
-| 36      | 10.7% the same                      | 4/10, 9/10                 | 2/10, 6/10                     |
-
-"The same" is the `difflib` ratio between the two OCR texts. It is not an accuracy against the original text.
-
-- At 72 DPI, the text has visible mistakes ("Startiver", "approvesit"), but retrieval does not get worse. The embedding encodes the meaning of the whole chunk, so a few wrong letters change the vector very little.
-- At 50 DPI, about half of the text is different, and the correct page is still in the top 3 for all 10 questions.
-- Retrieval breaks only at 36 DPI, when almost all of the text is lost. Then the reranker is **worse** than the vector search (6/10 against 9/10 at hit@3). With 10 questions, this is a hint, not a proof.
-- hit@k checks only that the right page is found. It does not check the numbers on it. If OCR changes "NT$4,500" to "NT$4,800", retrieval still works but the answer is wrong. When numbers matter, compare the answer with the scan.
-
-## Experiments
-
-1. Run `RERANK=0 .venv/bin/python rag.py search "Can I use my own phone for work?"`. The correct chunk, "Device Use", is in position 3. Top-3 retrieval still finds it. **This is why K is not 1.** Run the same search without `RERANK=0`. The reranker moves Device Use to position 1.
-2. Change `split()` in `lrag/chunking.py` to split at each line. Run `index` again. Search the same question and compare the scores.
-3. Run `ask "Does the company give parking spaces to employees?"`. The handbook does not answer this. Check if the model says that it does not know.
-4. Remove the rules from `SYSTEM_PROMPT` in `lrag/llm.py`. Ask question 3 again and look for hallucination.
-5. Add a new .md file to `data/` and run `index` again. You can then ask about the new content with no code change.
-6. Run `EMBED_MODEL=Qwen/Qwen3-Embedding-4B .venv/bin/python rag.py index`, then run `search`. **Do not compare scores from different models directly.** Compare the gap between result 1 and result 2. A larger gap shows that the model separates the correct chunk better.
-7. Search with a question in a different language, for example Spanish. A multilingual embedding model can search across languages.
-8. Run `rag.py eval`. Look at the questions that go down with rerank, not only the ones that go up. Then add your own questions to `eval/questions.json`. Without a test set, you cannot know if a change helps.
-
-## Not included on purpose
-
-- Hybrid search (BM25 keywords and vectors). Vector search often fails on proper nouns and ID numbers.
-- Word and other file types (OCR reads only PDFs and images), multi-turn conversation, a web UI.
-- HTTPS, user accounts, and rate limits for the API server.
-- Layout-aware OCR. Tesseract reads tables and multiple columns in the wrong order. For such scans, try a tool such as [Docling](https://docling.ai).
-- A local LLM for generation (for example, `ollama pull qwen3:8b`). Generation then runs offline, and no data leaves the company.
